@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertTriangle, BarChart3, Package, TrendingUp } from "lucide-react";
+import { formatBRL, formatDecimalBR, formatPercentBR } from "../../utils/format";
 import type { CalculationHistoryRecord, ProductRecord } from "../../types/pricing";
 
 interface Props {
@@ -51,24 +52,24 @@ export const DashboardView: React.FC<Props> = ({
         <div className="kpi-card">
           <div className="kpi-label">Produtos Cadastrados</div>
           <div className="kpi-value">{totalProducts}</div>
-          <div className="kpi-sub">Valor em estoque: R$ {stockValue.toFixed(2)}</div>
+          <div className="kpi-sub">Valor em estoque: {formatBRL(stockValue)}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Custo / Preço Médio (Cadastro)</div>
-          <div className="kpi-value">R$ {avgProductPrice.toFixed(2)}</div>
-          <div className="kpi-sub">Custo médio: R$ {avgProductCost.toFixed(2)}</div>
+          <div className="kpi-value">{formatBRL(avgProductPrice)}</div>
+          <div className="kpi-sub">Custo médio: {formatBRL(avgProductCost)}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Margem Média (Cálculos)</div>
           <div className={`kpi-value ${avgHistoryMargin >= 0 ? "positive" : "negative"}`}>
-            {avgHistoryMargin.toFixed(2)}%
+            {formatPercentBR(avgHistoryMargin)}
           </div>
-          <div className="kpi-sub">Markup médio: {avgHistoryMarkup.toFixed(2)}x</div>
+          <div className="kpi-sub">Markup médio: {formatDecimalBR(avgHistoryMarkup)}x</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Lucro Unit. Somado (Histórico)</div>
           <div className={`kpi-value ${totalEstimatedProfit >= 0 ? "positive" : "negative"}`}>
-            R$ {totalEstimatedProfit.toFixed(2)}
+            {formatBRL(totalEstimatedProfit)}
           </div>
           <div className="kpi-sub">{history.length} cálculo(s) salvos</div>
         </div>
@@ -114,7 +115,7 @@ export const DashboardView: React.FC<Props> = ({
                     >
                       <strong>{h.product_name}</strong>
                       <span>
-                        {h.profit_margin_percent}% (R$ {h.selling_price_base})
+                        {formatPercentBR(h.profit_margin_percent)} ({formatBRL(h.selling_price_base)})
                       </span>
                     </div>
                     <div

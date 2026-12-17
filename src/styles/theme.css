@@ -19,6 +19,7 @@
   --brand-primary: #1e3a8a;
   --brand-accent: #2563eb;
   --brand-accent-hover: #1d4ed8;
+  --brand-font: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
 
   --positive: #16a34a;
   --positive-bg: #dcfce7;
@@ -74,7 +75,7 @@ body,
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  font-family: var(--brand-font);
   background: var(--bg-app);
   color: var(--text-primary);
   font-size: 14px;
@@ -509,13 +510,13 @@ body,
 }
 
 .btn-primary {
-  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  background: var(--brand-accent);
   color: #ffffff;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #1d4ed8 0%, #1e40af 100%);
+  background: var(--brand-accent-hover);
 }
 
 .btn-primary:disabled {
@@ -644,6 +645,10 @@ table.data-table tbody tr:hover {
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
   .sidebar,
   .topbar,
   .no-print,
@@ -658,8 +663,9 @@ table.data-table tbody tr:hover {
     padding: 0 !important;
     background: #fff !important;
   }
-  .card {
+  .print-area {
     box-shadow: none !important;
-    border: 1px solid #cbd5e1 !important;
+    border: none !important;
+    padding: 16mm 14mm !important;
   }
 }

@@ -17,6 +17,8 @@ import type {
   PricingInput,
   ProductLookupQuery,
   ProductRecord,
+  RecurringPricingInput,
+  RecurringPricingResult,
   ReformParametersConfig,
   ResolvedTaxPlan,
   RoiInput,
@@ -178,10 +180,28 @@ export async function calculateBreakeven(
   return invoke<BreakevenResult>("cmd_calculate_breakeven", { input });
 }
 
+export async function calculateRecurringPricing(
+  input: RecurringPricingInput
+): Promise<RecurringPricingResult> {
+  return invoke<RecurringPricingResult>("cmd_calculate_recurring", { input });
+}
+
 export async function exportBackupJson(): Promise<string> {
   return invoke<string>("cmd_export_backup");
 }
 
 export async function restoreBackupJson(backupJson: string): Promise<string> {
   return invoke<string>("cmd_restore_backup", { backupJson });
+}
+
+export async function getBrandTheme(): Promise<string | null> {
+  return invoke<string | null>("cmd_get_brand_theme");
+}
+
+export async function saveBrandTheme(brandJson: string): Promise<void> {
+  return invoke<void>("cmd_save_brand_theme", { brandJson });
+}
+
+export async function resetBrandTheme(): Promise<void> {
+  return invoke<void>("cmd_reset_brand_theme");
 }

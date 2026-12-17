@@ -196,6 +196,12 @@ pub fn init_database(db_path: PathBuf) -> SqlResult<Connection> {
             updated_at TEXT NOT NULL,
             source_note TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS brand_themes (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            brand_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         ",
     )?;
 
@@ -626,5 +632,30 @@ pub fn restore_full_backup(conn: &mut Connection, payload: &FullBackupPayload) -
     }
 
     tx.commit()?;
+    Ok(())
+}
+
+pub fn get_brand_theme_json(conn: &Connection) -> SqlResult<Option<String>> {
+    let mut stmt = conn.prepare("SELECT brand_json FROM brand_themes WHERE id = 1")?;
+    let mut rows = stmt.query([])?;
+    if let Some(row) = rows.next()? {
+        let json: String = row.get(0)?;
+        return Ok(Some(json));
+    }
+    Ok(None)
+}
+
+pub fn save_brand_theme_json(conn: &Connection, brand_json: &str) -> SqlResult<()> {
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO brand_themes (id, brand_json, updated_at) VALUES (1, ?1, ?2)
+         ON CONFLICT(id) DO UPDATE SET brand_json = excluded.brand_json, updated_at = excluded.updated_at",
+        params![brand_json, now],
+    )?;
+    Ok(())
+}
+
+pub fn delete_brand_theme(conn: &Connection) -> SqlResult<()> {
+    conn.execute("DELETE FROM brand_themes WHERE id = 1", [])?;
     Ok(())
 }

@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { calculatePricing, saveCalculationHistory } from "../../services/tauriApi";
+import { RecurringCalculatorPanel } from "./RecurringCalculatorPanel";
 import type {
   AppSettings,
   CalculationMode,
@@ -170,6 +171,7 @@ export const CalculatorView: React.FC<Props> = ({
   products,
   onSavedHistory,
 }) => {
+  const [operationScope, setOperationScope] = useState<"sale" | "recurring">("sale");
   const [result, setResult] = useState<CalculationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
@@ -334,6 +336,28 @@ export const CalculatorView: React.FC<Props> = ({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* Tipo de Operação: Venda vs. Locação / Software / Recorrência */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+        <div className="segmented">
+          <button
+            className={operationScope === "sale" ? "active" : ""}
+            onClick={() => setOperationScope("sale")}
+          >
+            Venda de Produto
+          </button>
+          <button
+            className={operationScope === "recurring" ? "active" : ""}
+            onClick={() => setOperationScope("recurring")}
+          >
+            Locação / Software / Recorrência
+          </button>
+        </div>
+      </div>
+
+      {operationScope === "recurring" ? (
+        <RecurringCalculatorPanel settings={settings} onSavedHistory={onSavedHistory} />
+      ) : (
+        <>
       {/* Seletor de Modalidade + Ações */}
       <div
         className="card"
@@ -1198,6 +1222,8 @@ export const CalculatorView: React.FC<Props> = ({
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

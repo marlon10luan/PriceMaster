@@ -4,6 +4,7 @@ pub mod tax_engine;
 pub mod fiscal_id;
 pub mod reform_engine;
 pub mod financial_engines;
+pub mod recurring_engine;
 
 pub use math_engine::{
     AcquisitionCostInput,
@@ -79,4 +80,11 @@ pub use financial_engines::{
     calculate_breakeven,
     calculate_payback,
     calculate_roi,
+};
+pub use recurring_engine::{
+    RecurringCalculationMode,
+    RecurringOperationType,
+    RecurringPricingInput,
+    RecurringPricingResult,
+    calculate_recurring_pricing,
 };

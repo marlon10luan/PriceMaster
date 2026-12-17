@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { FolderOpen, Search, Trash2 } from "lucide-react";
 import { deleteHistory } from "../../services/tauriApi";
+import { formatBRL, formatDecimalBR, formatPercentBR } from "../../utils/format";
 import type { CalculationHistoryRecord } from "../../types/pricing";
 
 interface Props {
@@ -82,8 +83,8 @@ export const HistoryView: React.FC<Props> = ({
                       <strong>{h.product_name}</strong>
                     </td>
                     <td>{h.mode_label}</td>
-                    <td style={{ textAlign: "right" }}>R$ {h.effective_cost}</td>
-                    <td style={{ textAlign: "right" }}>R$ {h.selling_price_base}</td>
+                    <td style={{ textAlign: "right" }}>{formatBRL(h.effective_cost)}</td>
+                    <td style={{ textAlign: "right" }}>{formatBRL(h.selling_price_base)}</td>
                     <td
                       style={{
                         textAlign: "right",
@@ -94,10 +95,10 @@ export const HistoryView: React.FC<Props> = ({
                         fontWeight: 700,
                       }}
                     >
-                      R$ {h.estimated_profit}
+                      {formatBRL(h.estimated_profit)}
                     </td>
-                    <td style={{ textAlign: "right" }}>{h.profit_margin_percent}%</td>
-                    <td style={{ textAlign: "right" }}>{h.markup_multiplier}x</td>
+                    <td style={{ textAlign: "right" }}>{formatPercentBR(h.profit_margin_percent)}</td>
+                    <td style={{ textAlign: "right" }}>{formatDecimalBR(h.markup_multiplier)}x</td>
                     <td>
                       <div className="row-actions">
                         <button

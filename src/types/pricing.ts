@@ -427,3 +427,55 @@ export interface BreakevenResult {
   breakeven_revenue: string;
   planned_result: string | null;
 }
+
+export interface BrandTheme {
+  version: string;
+  brand_name: string;
+  slogan: string;
+  primary_color: string;
+  accent_color: string;
+  sidebar_bg: string;
+  sidebar_active_bg: string;
+  font_family: string;
+  logo_data_url: string;
+  source_website?: string;
+}
+
+export type RecurringOperationType =
+  | "EquipmentRental"
+  | "SoftwareSaas"
+  | "RecurringService";
+
+export type RecurringCalculationMode =
+  | { DiscoverMonthlyPrice: { target_margin_percent: string } }
+  | { DiscoverMonthlyMargin: { monthly_price: string } };
+
+export interface RecurringPricingInput {
+  operation_type: RecurringOperationType;
+  mode: RecurringCalculationMode;
+  asset_investment_capex: string;
+  residual_value: string;
+  contract_months: number;
+  monthly_maintenance_cost: string;
+  monthly_cloud_or_license_cost: string;
+  monthly_other_fixed_cost: string;
+  variable_expense_pct: string;
+  variable_expense_fixed: string;
+  taxes: TaxComponentInput[];
+}
+
+export interface RecurringPricingResult {
+  monthly_depreciation: string;
+  monthly_opex_total: string;
+  monthly_price_base: string;
+  monthly_taxes_total: string;
+  monthly_variable_expenses: string;
+  monthly_net_profit: string;
+  monthly_margin_percent: string;
+  monthly_net_cashflow: string;
+  equipment_payback_months: string | null;
+  contract_total_revenue: string;
+  contract_total_profit: string;
+  contract_roi_percent: string;
+  tax_guidance_note: string;
+}

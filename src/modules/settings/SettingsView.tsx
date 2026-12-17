@@ -1,19 +1,41 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Database, DownloadCloud, RefreshCw, Save } from "lucide-react";
+import {
+  CheckCircle2,
+  Database,
+  DownloadCloud,
+  Palette,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Upload,
+} from "lucide-react";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { getDbInfo, saveSettings } from "../../services/tauriApi";
-import type { AppSettings } from "../../types/pricing";
+import {
+  getDbInfo,
+  resetBrandTheme,
+  saveBrandTheme,
+  saveSettings,
+} from "../../services/tauriApi";
+import type { AppSettings, BrandTheme } from "../../types/pricing";
 
 interface Props {
   settings: AppSettings;
   onUpdated: (next: AppSettings) => void;
+  brandTheme: BrandTheme | null;
+  onBrandUpdated: (next: BrandTheme | null) => void;
 }
 
-export const SettingsView: React.FC<Props> = ({ settings, onUpdated }) => {
+export const SettingsView: React.FC<Props> = ({
+  settings,
+  onUpdated,
+  brandTheme,
+  onBrandUpdated,
+}) => {
   const [form, setForm] = useState<AppSettings>(settings);
   const [dbPath, setDbPath] = useState<string>("");
   const [savedMsg, setSavedMsg] = useState(false);
+  const [brandMsg, setBrandMsg] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
@@ -58,6 +80,33 @@ export const SettingsView: React.FC<Props> = ({ settings, onUpdated }) => {
       setCheckingUpdate(false);
       setDownloadingUpdate(false);
     }
+  };
+
+  const handleImportBrand = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as BrandTheme;
+      if (!parsed.brand_name || !parsed.primary_color) {
+        throw new Error("Arquivo .pmbrand inválido.");
+      }
+      await saveBrandTheme(text);
+      onBrandUpdated(parsed);
+      setBrandMsg(`Identidade visual "${parsed.brand_name}" aplicada e salva no SQLite!`);
+      setTimeout(() => setBrandMsg(null), 4000);
+    } catch (err) {
+      setBrandMsg(`Erro ao importar marca: ${String(err)}`);
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleResetBrand = async () => {
+    await resetBrandTheme();
+    onBrandUpdated(null);
+    setBrandMsg("Identidade visual restaurada para o padrão PriceMaster.");
+    setTimeout(() => setBrandMsg(null), 4000);
   };
 
   return (
@@ -155,6 +204,103 @@ export const SettingsView: React.FC<Props> = ({ settings, onUpdated }) => {
           <button type="submit" className="btn btn-primary">
             <Save size={15} /> Salvar Configurações
           </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-title">
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Palette size={16} /> Identidade Visual da Empresa (White-Label .pmbrand)
+          </span>
+        </div>
+        <p style={{ margin: "0 0 12px", color: "var(--text-secondary)", fontSize: 13 }}>
+          Importe um arquivo <code>.pmbrand</code> para personalizar logotipo, cores, fontes e
+          slogan do sistema com a identidade visual da sua empresa ou cliente.
+        </p>
+
+        {brandMsg && (
+          <div className="alert alert-success" style={{ marginBottom: 12 }}>
+            <CheckCircle2 size={16} />
+            <span>{brandMsg}</span>
+          </div>
+        )}
+
+        {brandTheme && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 14,
+              padding: "10px 14px",
+              borderRadius: 8,
+              background: "var(--bg-surface-alt)",
+              border: "1px solid var(--border-color)",
+              marginBottom: 12,
+            }}
+          >
+            {brandTheme.logo_data_url && (
+              <img
+                src={brandTheme.logo_data_url}
+                alt={brandTheme.brand_name}
+                style={{ width: 38, height: 38, borderRadius: 8, objectFit: "contain" }}
+              />
+            )}
+            <div style={{ flex: 1 }}>
+              <strong>{brandTheme.brand_name}</strong>
+              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                {brandTheme.slogan} • Fonte: {brandTheme.font_family}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <span
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: 6,
+                  background: brandTheme.primary_color,
+                  border: "1px solid var(--border-strong)",
+                }}
+                title={`Primária: ${brandTheme.primary_color}`}
+              />
+              <span
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: 6,
+                  background: brandTheme.accent_color,
+                  border: "1px solid var(--border-strong)",
+                }}
+                title={`Destaque: ${brandTheme.accent_color}`}
+              />
+              <span
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: 6,
+                  background: brandTheme.sidebar_bg,
+                  border: "1px solid var(--border-strong)",
+                }}
+                title={`Sidebar: ${brandTheme.sidebar_bg}`}
+              />
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <label className="btn btn-primary" style={{ cursor: "pointer" }}>
+            <Upload size={15} /> Importar Identidade Visual (.pmbrand)
+            <input
+              type="file"
+              accept=".pmbrand,.json"
+              style={{ display: "none" }}
+              onChange={handleImportBrand}
+            />
+          </label>
+          {brandTheme && (
+            <button type="button" className="btn btn-secondary" onClick={handleResetBrand}>
+              <RotateCcw size={15} /> Restaurar Padrão PriceMaster
+            </button>
+          )}
         </div>
       </div>
 

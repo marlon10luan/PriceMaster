@@ -36,6 +36,7 @@ import { RoiPaybackView } from "./modules/roi/RoiPaybackView";
 import { SettingsView } from "./modules/settings/SettingsView";
 import { TaxManagementView } from "./modules/tax/TaxManagementView";
 import {
+  getBrandTheme,
   getSettings,
   getTaxProfile,
   listHistory,
@@ -44,6 +45,7 @@ import {
 } from "./services/tauriApi";
 import type {
   AppSettings,
+  BrandTheme,
   CalculationHistoryRecord,
   ProductRecord,
   ResolvedTaxPlan,
@@ -102,8 +104,30 @@ const DEFAULT_TAX_PROFILE: TaxProfileConfig = {
   monophasic_pis_cofins_zero: false,
 };
 
+function applyBrandToCss(brand: BrandTheme | null) {
+  const root = document.documentElement.style;
+  if (!brand) {
+    root.removeProperty("--brand-primary");
+    root.removeProperty("--brand-accent");
+    root.removeProperty("--brand-accent-hover");
+    root.removeProperty("--bg-sidebar");
+    root.removeProperty("--bg-sidebar-active");
+    root.removeProperty("--brand-font");
+    return;
+  }
+  root.setProperty("--brand-primary", brand.primary_color);
+  root.setProperty("--brand-accent", brand.accent_color || brand.primary_color);
+  root.setProperty("--brand-accent-hover", brand.primary_color);
+  root.setProperty("--bg-sidebar", brand.sidebar_bg);
+  root.setProperty("--bg-sidebar-active", brand.sidebar_active_bg || brand.primary_color);
+  if (brand.font_family) {
+    root.setProperty("--brand-font", `${brand.font_family}, "Segoe UI", sans-serif`);
+  }
+}
+
 export function App() {
   const [showSplash, setShowSplash] = useState(true);
+  const [brandTheme, setBrandTheme] = useState<BrandTheme | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [taxProfile, setTaxProfile] = useState<TaxProfileConfig>(DEFAULT_TAX_PROFILE);
   const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
@@ -115,16 +139,25 @@ export function App() {
 
   const loadAll = async () => {
     try {
-      const [s, tp, prods, hist] = await Promise.all([
+      const [s, tp, prods, hist, brandJson] = await Promise.all([
         getSettings(),
         getTaxProfile(),
         listProducts(),
         listHistory(),
+        getBrandTheme(),
       ]);
       setSettings(s);
       setTaxProfile(tp);
       setProducts(prods);
       setHistory(hist);
+      if (brandJson) {
+        const parsed = JSON.parse(brandJson) as BrandTheme;
+        setBrandTheme(parsed);
+        applyBrandToCss(parsed);
+      } else {
+        setBrandTheme(null);
+        applyBrandToCss(null);
+      }
       document.documentElement.setAttribute("data-theme", s.theme || "light");
     } catch {
       document.documentElement.setAttribute("data-theme", "light");
@@ -257,14 +290,25 @@ export function App() {
 
   return (
     <>
-      {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
+      {showSplash && (
+        <SplashScreen brandTheme={brandTheme} onDone={() => setShowSplash(false)} />
+      )}
       <div className="app-shell">
         <aside className="sidebar">
           <div className="sidebar-brand">
-            <img src={logoImg} alt="PriceMaster" className="brand-logo-img" />
-            <div>
-              <p className="brand-title">PriceMaster</p>
-              <p className="brand-subtitle">Preços &amp; Rentabilidade</p>
+            <img
+              src={brandTheme?.logo_data_url || logoImg}
+              alt={brandTheme?.brand_name || "PriceMaster"}
+              className="brand-logo-img"
+              style={{ objectFit: "contain", background: "rgba(255,255,255,0.06)" }}
+            />
+            <div style={{ minWidth: 0 }}>
+              <p className="brand-title" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {brandTheme?.brand_name || "PriceMaster"}
+              </p>
+              <p className="brand-subtitle" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {brandTheme?.brand_name ? "Powered by PriceMaster" : "Preços & Rentabilidade"}
+              </p>
             </div>
           </div>
 
@@ -482,10 +526,20 @@ export function App() {
                 setSettings(next);
                 document.documentElement.setAttribute("data-theme", next.theme);
               }}
+              brandTheme={brandTheme}
+              onBrandUpdated={(nextBrand) => {
+                setBrandTheme(nextBrand);
+                applyBrandToCss(nextBrand);
+              }}
             />
           )}
           {activeTab === "reports" && (
-            <ReportsView settings={settings} products={products} history={history} />
+            <ReportsView
+              settings={settings}
+              brandTheme={brandTheme}
+              products={products}
+              history={history}
+            />
           )}
           {activeTab === "backup" && <BackupView onRestored={loadAll} />}
           {activeTab === "help" && <HelpView />}

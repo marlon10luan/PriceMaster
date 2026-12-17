@@ -2,20 +2,22 @@ pub mod db;
 
 use chrono::Utc;
 use db::{
-    delete_history, delete_product, export_full_backup, get_fiscal_base_metadata, get_settings,
-    get_tax_profile_json, init_database, insert_history, list_fiscal_rules, list_history,
-    list_products, restore_full_backup, save_settings, save_tax_profile_json,
-    update_fiscal_base_metadata, upsert_fiscal_rule, upsert_product, AppSettings,
-    CalculationHistoryRecord, DbState, FiscalBaseMetadata, FullBackupPayload, ProductRecord,
+    delete_brand_theme, delete_history, delete_product, export_full_backup, get_brand_theme_json,
+    get_fiscal_base_metadata, get_settings, get_tax_profile_json, init_database, insert_history,
+    list_fiscal_rules, list_history, list_products, restore_full_backup, save_brand_theme_json,
+    save_settings, save_tax_profile_json, update_fiscal_base_metadata, upsert_fiscal_rule,
+    upsert_product, AppSettings, CalculationHistoryRecord, DbState, FiscalBaseMetadata,
+    FullBackupPayload, ProductRecord,
 };
 use price_master_core::{
-    calculate_breakeven, calculate_payback, calculate_pricing, calculate_roi,
-    compare_current_vs_reform, identify_fiscal_classification_str, resolve_tax_plan_str,
-    simulate_transition_timeline, BreakevenInput, BreakevenResult, CalculationResult,
-    ComparisonMetrics, ComparisonStrategy, Decimal, FiscalIdentificationResult, FiscalRuleEntry,
-    FixedCostAllocationMethod, OperationContext, PaybackInput, PaybackResult, PricingInput,
-    ProductLookupQuery, ReformParametersConfig, ResolvedTaxPlan, RoiInput, RoiResult,
-    TaxProfileConfig, VariableExpenseItem, YearlyEvolutionPoint,
+    calculate_breakeven, calculate_payback, calculate_pricing, calculate_recurring_pricing,
+    calculate_roi, compare_current_vs_reform, identify_fiscal_classification_str,
+    resolve_tax_plan_str, simulate_transition_timeline, BreakevenInput, BreakevenResult,
+    CalculationResult, ComparisonMetrics, ComparisonStrategy, Decimal, FiscalIdentificationResult,
+    FiscalRuleEntry, FixedCostAllocationMethod, OperationContext, PaybackInput, PaybackResult,
+    PricingInput, ProductLookupQuery, RecurringPricingInput, RecurringPricingResult,
+    ReformParametersConfig, ResolvedTaxPlan, RoiInput, RoiResult, TaxProfileConfig,
+    VariableExpenseItem, YearlyEvolutionPoint,
 };
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -241,6 +243,11 @@ fn cmd_calculate_breakeven(input: BreakevenInput) -> Result<BreakevenResult, Str
 }
 
 #[tauri::command]
+fn cmd_calculate_recurring(input: RecurringPricingInput) -> Result<RecurringPricingResult, String> {
+    calculate_recurring_pricing(&input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn cmd_export_backup(state: State<DbState>) -> Result<String, String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
     let payload = export_full_backup(&conn).map_err(|e| e.to_string())?;
@@ -259,6 +266,24 @@ fn cmd_restore_backup(state: State<DbState>, backup_json: String) -> Result<Stri
         payload.history.len(),
         payload.fiscal_rules.len()
     ))
+}
+
+#[tauri::command]
+fn cmd_get_brand_theme(state: State<DbState>) -> Result<Option<String>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    get_brand_theme_json(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cmd_save_brand_theme(state: State<DbState>, brand_json: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    save_brand_theme_json(&conn, &brand_json).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cmd_reset_brand_theme(state: State<DbState>) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    delete_brand_theme(&conn).map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -304,8 +329,12 @@ pub fn run() {
             cmd_calculate_roi,
             cmd_calculate_payback,
             cmd_calculate_breakeven,
+            cmd_calculate_recurring,
             cmd_export_backup,
-            cmd_restore_backup
+            cmd_restore_backup,
+            cmd_get_brand_theme,
+            cmd_save_brand_theme,
+            cmd_reset_brand_theme
         ])
         .run(tauri::generate_context!())
         .expect("Erro ao executar PriceMaster");
