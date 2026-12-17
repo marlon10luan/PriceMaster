@@ -104,6 +104,10 @@ const DEFAULT_TAX_PROFILE: TaxProfileConfig = {
   monophasic_pis_cofins_zero: false,
 };
 
+function isHexColor(v: string): boolean {
+  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v.trim());
+}
+
 function applyBrandToCss(brand: BrandTheme | null) {
   const root = document.documentElement.style;
   if (!brand) {
@@ -115,12 +119,20 @@ function applyBrandToCss(brand: BrandTheme | null) {
     root.removeProperty("--brand-font");
     return;
   }
-  root.setProperty("--brand-primary", brand.primary_color);
-  root.setProperty("--brand-accent", brand.accent_color || brand.primary_color);
-  root.setProperty("--brand-accent-hover", brand.primary_color);
-  root.setProperty("--bg-sidebar", brand.sidebar_bg);
-  root.setProperty("--bg-sidebar-active", brand.sidebar_active_bg || brand.primary_color);
-  if (brand.font_family) {
+  if (isHexColor(brand.primary_color)) {
+    root.setProperty("--brand-primary", brand.primary_color);
+    root.setProperty("--brand-accent-hover", brand.primary_color);
+  }
+  if (isHexColor(brand.accent_color || brand.primary_color)) {
+    root.setProperty("--brand-accent", brand.accent_color || brand.primary_color);
+  }
+  if (isHexColor(brand.sidebar_bg)) {
+    root.setProperty("--bg-sidebar", brand.sidebar_bg);
+  }
+  if (isHexColor(brand.sidebar_active_bg || brand.primary_color)) {
+    root.setProperty("--bg-sidebar-active", brand.sidebar_active_bg || brand.primary_color);
+  }
+  if (brand.font_family && /^[a-zA-Z0-9 ,'"_-]{1,120}$/.test(brand.font_family)) {
     root.setProperty("--brand-font", `${brand.font_family}, "Segoe UI", sans-serif`);
   }
 }

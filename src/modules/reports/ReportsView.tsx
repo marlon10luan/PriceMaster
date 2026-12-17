@@ -18,6 +18,11 @@ interface Props {
   history: CalculationHistoryRecord[];
 }
 
+function sanitizeCsvFormula(val: string): string {
+  const s = String(val ?? "");
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
 function downloadTextFile(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -211,7 +216,7 @@ export const ReportsView: React.FC<Props> = ({
       const rows = history
         .map(
           (h) =>
-            `${new Date(h.created_at).toLocaleString("pt-BR")};"${h.product_name}";"${h.mode_label}";${h.effective_cost};${h.selling_price_base};${h.final_price};${h.estimated_profit};${h.profit_margin_percent};${h.markup_multiplier};"${h.tax_regime}"`
+            `${new Date(h.created_at).toLocaleString("pt-BR")};"${sanitizeCsvFormula(h.product_name).replace(/"/g, '""')}";"${sanitizeCsvFormula(h.mode_label).replace(/"/g, '""')}";${h.effective_cost};${h.selling_price_base};${h.final_price};${h.estimated_profit};${h.profit_margin_percent};${h.markup_multiplier};"${sanitizeCsvFormula(h.tax_regime).replace(/"/g, '""')}"`
         )
         .join("\n");
       downloadTextFile(
@@ -225,7 +230,7 @@ export const ReportsView: React.FC<Props> = ({
       const rows = products
         .map(
           (p) =>
-            `"${p.name}";"${p.sku}";"${p.ean}";"${p.category}";"${p.ncm}";${p.purchase_cost};${p.other_costs};${p.desired_margin};${p.current_price};${p.stock_qty}`
+            `"${sanitizeCsvFormula(p.name).replace(/"/g, '""')}";"${sanitizeCsvFormula(p.sku).replace(/"/g, '""')}";"${sanitizeCsvFormula(p.ean).replace(/"/g, '""')}";"${sanitizeCsvFormula(p.category).replace(/"/g, '""')}";"${sanitizeCsvFormula(p.ncm).replace(/"/g, '""')}";${p.purchase_cost};${p.other_costs};${p.desired_margin};${p.current_price};${p.stock_qty}`
         )
         .join("\n");
       downloadTextFile(
@@ -238,7 +243,10 @@ export const ReportsView: React.FC<Props> = ({
 
   const handleExportExcelXml = () => {
     const esc = (s: string) =>
-      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      sanitizeCsvFormula(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
     const rowsXml =
       reportType === "history"
         ? [
