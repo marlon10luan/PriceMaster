@@ -1,0 +1,14 @@
+[package]
+name = "price_master_core"
+version = "0.1.0"
+edition = "2021"
+description = "Motor matemático, tributário e financeiro de precisão decimal do PriceMaster"
+
+[dependencies]
+rust_decimal = { version = "1.36", features = ["serde", "serde-with-str"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+
+[dev-dependencies]
+rust_decimal_macros = "1.36"
