@@ -1,0 +1,65 @@
+name: PriceMaster CI — Validação Automática
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  frontend-build:
+    name: Frontend (TypeScript + Vite)
+    runs-on: windows-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Validar TypeScript e Build Modular
+        run: npm run build
+
+  rust-core-tests:
+    name: Motor Financeiro & Tributário (Rust Tests)
+    runs-on: windows-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri/crates/price_master_core -> target"
+
+      - name: Rodar testes unitários do motor decimal
+        working-directory: src-tauri/crates/price_master_core
+        run: cargo test
+
+  rust-backend-check:
+    name: Backend Tauri & SQLite (Cargo Check)
+    runs-on: windows-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Verificar compilação do Backend Rust
+        working-directory: src-tauri
+        run: cargo check

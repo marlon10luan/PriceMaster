@@ -7,3 +7,4 @@ entregaveis/
 .tauri/
 *.key
 *.log
+.secrets/

@@ -1,3 +1,5 @@
+pub mod inventory;
+
 use chrono::Utc;
 use price_master_core::{default_brazilian_fiscal_rules, FiscalRuleEntry};
 use rusqlite::{params, Connection, Result as SqlResult};
@@ -200,6 +202,48 @@ pub fn init_database(db_path: PathBuf) -> SqlResult<Connection> {
         CREATE TABLE IF NOT EXISTS brand_themes (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             brand_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS app_license (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            license_key TEXT NOT NULL,
+            activated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS app_users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL,
+            permissions_json TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS stock_movements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+            movement_type TEXT NOT NULL,
+            quantity REAL NOT NULL,
+            unit_cost REAL NOT NULL DEFAULT 0,
+            unit_price REAL NOT NULL DEFAULT 0,
+            total_value REAL NOT NULL DEFAULT 0,
+            movement_date TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_stock_movements_date ON stock_movements(movement_date);
+        CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id);
+
+        CREATE TABLE IF NOT EXISTS custom_tax_presets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            purchase_credit_rate_pct TEXT NOT NULL DEFAULT '0',
+            components_json TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
         ",
@@ -657,5 +701,104 @@ pub fn save_brand_theme_json(conn: &Connection, brand_json: &str) -> SqlResult<(
 
 pub fn delete_brand_theme(conn: &Connection) -> SqlResult<()> {
     conn.execute("DELETE FROM brand_themes WHERE id = 1", [])?;
+    Ok(())
+}
+
+pub fn get_stored_license_key(conn: &Connection) -> SqlResult<Option<String>> {
+    let mut stmt = conn.prepare("SELECT license_key FROM app_license WHERE id = 1")?;
+    let mut rows = stmt.query([])?;
+    if let Some(row) = rows.next()? {
+        let key: String = row.get(0)?;
+        return Ok(Some(key));
+    }
+    Ok(None)
+}
+
+pub fn save_stored_license_key(conn: &Connection, license_key: &str) -> SqlResult<()> {
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO app_license (id, license_key, activated_at) VALUES (1, ?1, ?2)
+         ON CONFLICT(id) DO UPDATE SET license_key = excluded.license_key, activated_at = excluded.activated_at",
+        params![license_key, now],
+    )?;
+    Ok(())
+}
+
+pub fn delete_stored_license_key(conn: &Connection) -> SqlResult<()> {
+    conn.execute("DELETE FROM app_license WHERE id = 1", [])?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomTaxPresetRecord {
+    pub id: Option<i64>,
+    pub name: String,
+    pub description: String,
+    pub purchase_credit_rate_pct: String,
+    pub components_json: String,
+    pub updated_at: Option<String>,
+}
+
+pub fn list_custom_tax_presets(conn: &Connection) -> SqlResult<Vec<CustomTaxPresetRecord>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, description, purchase_credit_rate_pct, components_json, updated_at
+         FROM custom_tax_presets
+         ORDER BY updated_at DESC, id DESC",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(CustomTaxPresetRecord {
+            id: Some(r.get(0)?),
+            name: r.get(1)?,
+            description: r.get(2)?,
+            purchase_credit_rate_pct: r.get(3)?,
+            components_json: r.get(4)?,
+            updated_at: Some(r.get(5)?),
+        })
+    })?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+pub fn upsert_custom_tax_preset(
+    conn: &Connection,
+    preset: &CustomTaxPresetRecord,
+) -> SqlResult<i64> {
+    let now = Utc::now().to_rfc3339();
+    if let Some(id) = preset.id {
+        conn.execute(
+            "UPDATE custom_tax_presets
+             SET name = ?1, description = ?2, purchase_credit_rate_pct = ?3, components_json = ?4, updated_at = ?5
+             WHERE id = ?6",
+            params![
+                preset.name.trim(),
+                preset.description.trim(),
+                preset.purchase_credit_rate_pct.trim(),
+                preset.components_json,
+                now,
+                id
+            ],
+        )?;
+        Ok(id)
+    } else {
+        conn.execute(
+            "INSERT INTO custom_tax_presets (name, description, purchase_credit_rate_pct, components_json, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                preset.name.trim(),
+                preset.description.trim(),
+                preset.purchase_credit_rate_pct.trim(),
+                preset.components_json,
+                now
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+}
+
+pub fn delete_custom_tax_preset(conn: &Connection, id: i64) -> SqlResult<()> {
+    conn.execute("DELETE FROM custom_tax_presets WHERE id = ?1", params![id])?;
     Ok(())
 }

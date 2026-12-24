@@ -1,113 +1,189 @@
-import React from "react";
-import { HelpCircle } from "lucide-react";
-
-const HELP_TOPICS = [
-  {
-    title: "Margem de Lucro vs. Markup",
-    meaning:
-      "A Margem de Lucro mede quanto do Preço de Venda sobra como lucro (% sobre a venda). O Markup é o índice aplicado sobre o custo para chegar ao preço.",
-    formula:
-      "Margem (%) = (Lucro / Preço de Venda) × 100 | Markup Multiplicador = Preço de Venda / Custo | Markup Divisor = 1 − (% Tributos + % Desp. Variáveis + % Margem Desejada)",
-    example:
-      "Produto de custo R$ 80,00 vendido a R$ 100,00: Lucro = R$ 20,00. Margem = 20%. Markup = 1,25x (25% sobre o custo).",
-  },
-  {
-    title: "Margem de Contribuição vs. Resultado Operacional",
-    meaning:
-      "Margem de Contribuição é o quanto cada unidade vendida gera para pagar as despesas fixas da empresa e formar o lucro. Resultado Operacional é o que sobra após o rateio das despesas fixas.",
-    formula:
-      "Margem de Contribuição = Receita Bruta − Tributos s/ Venda − Custo de Aquisição − Despesas Variáveis",
-    example:
-      "Venda R$ 200 − Custo R$ 80 − Variável R$ 20 = R$ 100 de Margem de Contribuição. Com R$ 30 de custo fixo rateado, o Resultado é R$ 70.",
-  },
-  {
-    title: "Simples Nacional (Alíquota Nominal vs. Efetiva)",
-    meaning:
-      "No Simples Nacional (LC 123/2006), a alíquota nominal da tabela só vale na 1ª faixa. Da 2ª faixa em diante aplica-se a fórmula com parcela a deduzir sobre o RBT12.",
-    formula:
-      "Alíquota Efetiva = ((RBT12 × Alíquota Nominal) − Parcela a Deduzir) / RBT12",
-    example:
-      "Anexo I com RBT12 de R$ 300.000 (Faixa 2: 7,30% e dedução R$ 5.940): ((300.000 × 7,30%) − 5.940) / 300.000 = 5,32% efetiva.",
-  },
-  {
-    title: "ROI Realizado vs. ROI Projetado (Lote)",
-    meaning:
-      "Mede o retorno financeiro sobre o capital investido. Estoque ainda não vendido NÃO é contado como lucro realizado.",
-    formula:
-      "ROI Realizado (%) = ((Receita Líquida Realizada − Investimento Total) / Investimento Total) × 100",
-    example:
-      "Se você investiu R$ 6.000 em 100 unidades e vendeu 50 por R$ 4.500 líquidos, recuperou R$ 4.500, ainda tem R$ 1.500 investidos e 50 unidades em estoque.",
-  },
-  {
-    title: "Payback (Prazo de Retorno)",
-    meaning:
-      "Tempo necessário para o fluxo de caixa líquido acumulado recuperar 100% do investimento inicial.",
-    formula: "Payback Simples = Investimento Inicial / Fluxo de Caixa Líquido Mensal",
-    example:
-      "Investimento de R$ 10.000 com caixa líquido de R$ 2.500/mês recupera o capital em 4,00 meses (~120 dias).",
-  },
-  {
-    title: "Ponto de Equilíbrio (Break-even)",
-    meaning:
-      "Quantidade mínima de vendas necessária para cobrir todos os custos fixos e variáveis (lucro = zero).",
-    formula:
-      "Ponto de Equilíbrio (un.) = Custos Fixos Totais / Margem de Contribuição Unitária",
-    example:
-      "Custos fixos de R$ 5.000 e margem de contribuição de R$ 40/un.: precisa vender 125 unidades (R$ 12.500 de faturamento) para empatar.",
-  },
-  {
-    title: "Reforma Tributária (CBS, IBS e IS — 2026 a 2033)",
-    meaning:
-      "Substituição gradual de PIS/COFINS pela CBS e de ICMS/ISS pelo IBS, com cálculo por fora e não-cumulatividade plena.",
-    formula:
-      "2026: Ano-teste | 2027–2028: CBS + IS (extinção PIS/COFINS) | 2029–2032: Transição 10% a 40% para IBS | 2033: Sistema 100% novo.",
-    example:
-      "Use a aba Reforma & Comparador para simular o impacto ano a ano no mesmo preço ou preservando sua margem.",
-  },
-];
+import React, { useMemo, useState } from "react";
+import { BookOpen, CheckCircle2, HelpCircle, Search } from "lucide-react";
+import { HELP_GUIDES } from "./helpCatalog";
 
 export const HelpView: React.FC = () => {
+  const [search, setSearch] = useState("");
+  const [selectedGuideId, setSelectedGuideId] = useState<string>("all");
+
+  const filteredGuides = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return HELP_GUIDES.filter((g) => {
+      if (selectedGuideId !== "all" && g.id !== selectedGuideId) return false;
+      if (!q) return true;
+      const haystack = [
+        g.moduleName,
+        g.summary,
+        g.whenToUse,
+        g.formula ?? "",
+        ...g.fields.flatMap((f) => [f.field, f.meaning, f.tip ?? ""]),
+        g.example.title,
+        g.example.explanation,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [search, selectedGuideId]);
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* Cabeçalho + Busca + Filtro */}
       <div className="card">
         <div className="card-title">
-          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <HelpCircle size={18} /> Central de Ajuda — Como Funciona o PriceMaster
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <HelpCircle size={18} /> Central de Ajuda Completa — Manual Campo a Campo & Exemplos
           </span>
         </div>
-        <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>
-          Guia rápido dos indicadores financeiros, fórmulas auditadas e regras tributárias
-          utilizadas pelo sistema.
+        <p style={{ margin: "0 0 12px", fontSize: 13, color: "var(--text-secondary)" }}>
+          Entenda exatamente o que preencher em cada campo, como os cálculos funcionam e confira exemplos práticos de preenchimento e resultado esperado.
         </p>
+
+        <div className="grid-2" style={{ gap: 10 }}>
+          <div className="field">
+            <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Search size={13} /> Buscar por campo, fórmula ou dúvida
+            </label>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Ex: markup, RBT12, ROI, CMV, CBS, ponto de equilíbrio..."
+            />
+          </div>
+          <div className="field">
+            <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <BookOpen size={13} /> Filtrar por módulo
+            </label>
+            <select
+              value={selectedGuideId}
+              onChange={(e) => setSelectedGuideId(e.target.value)}
+            >
+              <option value="all">Todos os módulos ({HELP_GUIDES.length})</option>
+              {HELP_GUIDES.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.moduleName}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
       </div>
 
-      <div className="grid-2">
-        {HELP_TOPICS.map((item) => (
-          <div key={item.title} className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <h3 style={{ margin: 0, fontSize: 15, color: "var(--brand-primary)" }}>
-              {item.title}
-            </h3>
-            <div style={{ fontSize: 13 }}>
-              <strong>Significado:</strong> {item.meaning}
+      {filteredGuides.length === 0 && (
+        <div className="card" style={{ textAlign: "center", padding: 24, opacity: 0.75 }}>
+          Nenhum tópico encontrado para "{search}". Tente outro termo.
+        </div>
+      )}
+
+      {/* Cards detalhados por módulo */}
+      {filteredGuides.map((guide) => (
+        <div key={guide.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div>
+            <div className="card-title" style={{ marginBottom: 6 }}>
+              {guide.moduleName}
             </div>
-            <div
-              style={{
-                fontSize: 12,
-                padding: "8px 10px",
-                borderRadius: 7,
-                background: "var(--bg-surface-alt)",
-                border: "1px solid var(--border-color)",
-                fontFamily: "Consolas, monospace",
-              }}
-            >
-              {item.formula}
-            </div>
+            <p style={{ margin: "0 0 6px", fontSize: 13 }}>{guide.summary}</p>
             <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-              <strong>Exemplo:</strong> {item.example}
+              <strong>Quando usar:</strong> {guide.whenToUse}
             </div>
           </div>
-        ))}
-      </div>
+
+          {guide.formula && (
+            <div
+              style={{
+                padding: "8px 12px",
+                borderRadius: 6,
+                background: "var(--bg-subtle, rgba(148,163,184,0.1))",
+                fontFamily: "monospace",
+                fontSize: 12,
+              }}
+            >
+              <strong>Fórmula:</strong> {guide.formula}
+            </div>
+          )}
+
+          {/* Explicação campo a campo */}
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+              O que significa cada campo preenchível:
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "32%" }}>Campo / Item</th>
+                    <th>Explicação Prática</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {guide.fields.map((f) => (
+                    <tr key={f.field}>
+                      <td style={{ fontWeight: 600 }}>{f.field}</td>
+                      <td>
+                        <div>{f.meaning}</div>
+                        {f.tip && (
+                          <div style={{ fontSize: 11, opacity: 0.75, marginTop: 2 }}>
+                            Dica: {f.tip}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Exemplo prático de preenchimento e resultado */}
+          <div
+            style={{
+              padding: 14,
+              borderRadius: 8,
+              border: "1px solid rgba(22,163,74,0.35)",
+              background: "rgba(22,163,74,0.06)",
+            }}
+          >
+            <div
+              style={{
+                fontWeight: 700,
+                fontSize: 13,
+                marginBottom: 10,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <CheckCircle2 size={15} color="#16a34a" />
+              {guide.example.title}
+            </div>
+            <div className="grid-2" style={{ gap: 12 }}>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", opacity: 0.75, marginBottom: 6 }}>
+                  Como preencher (Entrada)
+                </div>
+                {guide.example.filledInputs.map((item) => (
+                  <div key={item.label} style={{ fontSize: 12, marginBottom: 4 }}>
+                    <strong>{item.label}:</strong> {item.value}
+                  </div>
+                ))}
+              </div>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", opacity: 0.75, marginBottom: 6 }}>
+                  Resultado esperado (Saída)
+                </div>
+                {guide.example.expectedResult.map((item) => (
+                  <div key={item.label} style={{ fontSize: 12, marginBottom: 4 }}>
+                    <strong>{item.label}:</strong> {item.value}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div style={{ fontSize: 12, opacity: 0.85, marginTop: 8, borderTop: "1px solid rgba(148,163,184,0.2)", paddingTop: 8 }}>
+              <strong>Por que isso importa:</strong> {guide.example.explanation}
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 };

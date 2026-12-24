@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, CheckCircle2, Landmark, Save } from "lucide-react";
 import { resolveTaxPlan, saveTaxProfile } from "../../services/tauriApi";
+import { CustomTaxConfigurator } from "./CustomTaxConfigurator";
 import type {
   PresumidoActivity,
   ResolvedTaxPlan,
@@ -25,6 +26,7 @@ export const TaxManagementView: React.FC<Props> = ({
   setTaxProfile,
   onApplyToCalculator,
 }) => {
+  const [viewMode, setViewMode] = useState<"regimes" | "custom">("regimes");
   const [samplePurchase, setSamplePurchase] = useState("100");
   const [plan, setPlan] = useState<ResolvedTaxPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +57,30 @@ export const TaxManagementView: React.FC<Props> = ({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+        <div className="segmented">
+          <button
+            className={viewMode === "regimes" ? "active" : ""}
+            onClick={() => setViewMode("regimes")}
+          >
+            Regimes Brasileiros (Simples / Presumido / Real)
+          </button>
+          <button
+            className={viewMode === "custom" ? "active" : ""}
+            onClick={() => setViewMode("custom")}
+          >
+            Configurador Livre de Tributos (Reforma / Personalizado)
+          </button>
+        </div>
+      </div>
+
+      {viewMode === "custom" ? (
+        <CustomTaxConfigurator
+          taxProfile={taxProfile}
+          onApplyToCalculator={onApplyToCalculator}
+        />
+      ) : (
+      <>
       <div
         className="card"
         style={{
@@ -536,6 +562,8 @@ export const TaxManagementView: React.FC<Props> = ({
           )}
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

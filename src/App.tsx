@@ -1,40 +1,25 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import logoImg from "./assets/pricemaster-logo.png";
 import { SplashScreen } from "./components/SplashScreen";
+import { KeyRound, LogOut, Moon, Sun, User } from "lucide-react";
 import {
-  Calculator,
-  DatabaseBackup,
-  FileSpreadsheet,
-  GitCompare,
-  HelpCircle,
-  History,
-  Landmark,
-  LayoutDashboard,
-  Moon,
-  Package,
-  Settings,
-  ShieldCheck,
-  Sliders,
-  Sun,
-  TrendingUp,
-} from "lucide-react";
+  getVisibleRoutes,
+  groupRoutesBySection,
+} from "./core/modules/registry";
+import type {
+  AppModuleContext,
+  ModuleId,
+  RouteId,
+} from "./core/modules/types";
+import { getLicenseStatus } from "./modules/licensing/api";
+import type { LicenseStatus } from "./modules/licensing/types";
+import { getAuthStatus, logoutUser } from "./modules/users/api";
+import { LoginOverlay } from "./modules/users/LoginOverlay";
+import type { AuthStatus } from "./modules/users/types";
 import {
-  CalculatorDraft,
-  CalculatorView,
+  type CalculatorDraft,
   createDefaultDraft,
-} from "./modules/calculator/CalculatorView";
-import { BackupView } from "./modules/backup/BackupView";
-import { BreakevenSimulatorView } from "./modules/breakeven/BreakevenSimulatorView";
-import { DashboardView } from "./modules/dashboard/DashboardView";
-import { FiscalIdentificationView } from "./modules/fiscal/FiscalIdentificationView";
-import { HelpView } from "./modules/help/HelpView";
-import { HistoryView } from "./modules/history/HistoryView";
-import { ProductsView } from "./modules/products/ProductsView";
-import { ReformComparatorView } from "./modules/reform/ReformComparatorView";
-import { ReportsView } from "./modules/reports/ReportsView";
-import { RoiPaybackView } from "./modules/roi/RoiPaybackView";
-import { SettingsView } from "./modules/settings/SettingsView";
-import { TaxManagementView } from "./modules/tax/TaxManagementView";
+} from "./modules/calculator/draft";
 import {
   getBrandTheme,
   getSettings,
@@ -51,21 +36,6 @@ import type {
   ResolvedTaxPlan,
   TaxProfileConfig,
 } from "./types/pricing";
-
-type ActiveTab =
-  | "dashboard"
-  | "calculator"
-  | "fiscal"
-  | "tax"
-  | "reform"
-  | "roi"
-  | "breakeven"
-  | "products"
-  | "history"
-  | "reports"
-  | "backup"
-  | "settings"
-  | "help";
 
 const DEFAULT_SETTINGS: AppSettings = {
   company_name: "Minha Empresa",
@@ -140,28 +110,88 @@ function applyBrandToCss(brand: BrandTheme | null) {
 export function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [brandTheme, setBrandTheme] = useState<BrandTheme | null>(null);
+  const [licenseStatus, setLicenseStatus] = useState<LicenseStatus | null>(null);
+  const [demoPlanOverride, setDemoPlanOverride] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [taxProfile, setTaxProfile] = useState<TaxProfileConfig>(DEFAULT_TAX_PROFILE);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
+  const [activeRouteId, setActiveRouteId] = useState<RouteId>("dashboard");
   const [products, setProducts] = useState<ProductRecord[]>([]);
   const [history, setHistory] = useState<CalculationHistoryRecord[]>([]);
   const [draft, setDraft] = useState<CalculatorDraft>(() =>
     createDefaultDraft(DEFAULT_SETTINGS)
   );
 
+  const isSalesDemo = Boolean(
+    licenseStatus?.state === "Valid" && licenseStatus.payload?.is_sales_demo
+  );
+
+  const DEMO_PLANS: Record<string, { label: string; modules: ModuleId[] }> = {
+    none: { label: "Sem Licença", modules: ["core"] },
+    essential: { label: "Essencial", modules: ["core", "pricing"] },
+    pro: { label: "Pro Tributário", modules: ["core", "pricing", "tax", "reform"] },
+    gestao: { label: "Gestão + Estoque", modules: ["core", "pricing", "finance", "inventory"] },
+    enterprise: {
+      label: "Enterprise Completo",
+      modules: ["core", "pricing", "tax", "reform", "finance", "inventory", "enterprise"],
+    },
+  };
+
+  // Controlado pela licença assinada validada no backend Rust (ou seletor de Apresentação Comercial).
+  const enabledModules = useMemo<Set<ModuleId>>(() => {
+    if (isSalesDemo && demoPlanOverride && DEMO_PLANS[demoPlanOverride]) {
+      return new Set<ModuleId>(DEMO_PLANS[demoPlanOverride].modules);
+    }
+    const mods = (licenseStatus?.enabled_modules ?? ["core"]) as ModuleId[];
+    return new Set<ModuleId>(mods);
+  }, [licenseStatus, isSalesDemo, demoPlanOverride]);
+
+  // Controlado pelas permissões do usuário logado (quando RBAC estiver ativo).
+  const allowedPermissions = useMemo<Set<string> | null>(() => {
+    if (!authStatus?.access_control_enabled) return null;
+    const user = authStatus.current_user;
+    if (!user) return new Set<string>();
+    if (user.role === "admin" || user.permissions.includes("*")) return null;
+    return new Set<string>(user.permissions);
+  }, [authStatus]);
+
+  const visibleRoutes = useMemo(
+    () => getVisibleRoutes(enabledModules, allowedPermissions),
+    [enabledModules, allowedPermissions]
+  );
+
+  const navSections = useMemo(
+    () => groupRoutesBySection(visibleRoutes),
+    [visibleRoutes]
+  );
+
+  const activeRoute = useMemo(
+    () => visibleRoutes.find((r) => r.id === activeRouteId) ?? visibleRoutes[0],
+    [visibleRoutes, activeRouteId]
+  );
+
+  const refreshAuth = async () => {
+    const status = await getAuthStatus().catch(() => null);
+    if (status) setAuthStatus(status);
+  };
+
   const loadAll = async () => {
     try {
-      const [s, tp, prods, hist, brandJson] = await Promise.all([
+      const [s, tp, prods, hist, brandJson, lic, auth] = await Promise.all([
         getSettings(),
         getTaxProfile(),
         listProducts(),
         listHistory(),
         getBrandTheme(),
+        getLicenseStatus(),
+        getAuthStatus(),
       ]);
       setSettings(s);
       setTaxProfile(tp);
       setProducts(prods);
       setHistory(hist);
+      setLicenseStatus(lic);
+      setAuthStatus(auth);
       if (brandJson) {
         const parsed = JSON.parse(brandJson) as BrandTheme;
         setBrandTheme(parsed);
@@ -208,14 +238,14 @@ export function App() {
       targetMarginPercent: prod.desired_margin || d.targetMarginPercent,
       informedSellingPrice: prod.current_price || d.informedSellingPrice,
     }));
-    setActiveTab("calculator");
+    setActiveRouteId("calculator");
   };
 
   const handleReopenDraft = (rec: CalculationHistoryRecord) => {
     try {
       const parsed = JSON.parse(rec.input_json) as CalculatorDraft;
       setDraft(parsed);
-      setActiveTab("calculator");
+      setActiveRouteId("calculator");
     } catch {
       // Se não for um draft JSON compatível, mantém o atual
     }
@@ -242,68 +272,62 @@ export function App() {
           ? "Lucro Presumido"
           : "Lucro Real";
     setSettings((s) => ({ ...s, tax_regime: regimeLabel }));
-    setActiveTab("calculator");
+    setActiveRouteId("calculator");
   };
 
-  const tabMeta: Record<ActiveTab, { title: string; subtitle: string }> = {
-    dashboard: {
-      title: "Dashboard Geral",
-      subtitle: "Indicadores consolidados de produtos, margens e rentabilidade",
+  const moduleContext: AppModuleContext = {
+    settings,
+    setSettings,
+    brandTheme,
+    onBrandUpdated: (nextBrand) => {
+      setBrandTheme(nextBrand);
+      applyBrandToCss(nextBrand);
     },
-    calculator: {
-      title: "Calculadora de Formação de Preços",
-      subtitle: "Motor decimal exato em Rust — Margem, Markup e Calculadora Reversa",
+    licenseStatus,
+    onLicenseUpdated: (nextLic) => {
+      setLicenseStatus(nextLic);
+      refreshAuth();
     },
-    fiscal: {
-      title: "Identificação Tributária Automática",
-      subtitle: "Classificação fiscal offline, níveis de confiabilidade e conferência",
-    },
-    tax: {
-      title: "Gestão Tributária (Sistema Brasileiro Atual)",
-      subtitle: "Simples Nacional (LC 123), Lucro Presumido e Lucro Real",
-    },
-    reform: {
-      title: "Reforma Tributária & Comparador (2026–2033)",
-      subtitle: "CBS, IBS, Imposto Seletivo e Comparativo Sistema Atual × Reforma",
-    },
-    roi: {
-      title: "ROI (Produto & Lote) e Payback",
-      subtitle: "Retorno sobre capital investido e prazo de recuperação de caixa",
-    },
-    breakeven: {
-      title: "Ponto de Equilíbrio & Simulador de Cenários",
-      subtitle: "Break-even operacional e simulação lado a lado sem alterar a base",
-    },
-    products: {
-      title: "Cadastro e Gerenciamento de Produtos",
-      subtitle: "Base local persistida em SQLite",
-    },
-    history: {
-      title: "Histórico de Cálculos",
-      subtitle: "Parâmetros originais preservados para auditoria e reabertura",
-    },
-    reports: {
-      title: "Relatórios e Exportações",
-      subtitle: "CSV, Excel (.xls) e Impressão / PDF com cabeçalho da empresa",
-    },
-    backup: {
-      title: "Backup e Restauração",
-      subtitle: "Exportação e restauração atômica completa do banco SQLite",
-    },
-    settings: {
-      title: "Configurações do Sistema",
-      subtitle: "Empresa, preferências de cálculo e banco de dados local",
-    },
-    help: {
-      title: "Central de Ajuda — Como Funciona",
-      subtitle: "Significado, fórmulas e exemplos práticos de cada indicador",
-    },
+    authStatus,
+    onAuthChanged: refreshAuth,
+    taxProfile,
+    setTaxProfile,
+    uiMode,
+    products,
+    history,
+    draft,
+    setDraft,
+    navigateTo: (route) => setActiveRouteId(route),
+    refreshProducts: () => listProducts().then(setProducts).catch(() => {}),
+    refreshHistory: () => listHistory().then(setHistory).catch(() => {}),
+    reloadAll: loadAll,
+    onSendToCalculator: handleSendToCalculator,
+    onReopenDraft: handleReopenDraft,
+    onApplyTaxesToCalculator: handleApplyTaxesToCalculator,
+  };
+
+  const mustLogin = Boolean(
+    authStatus?.access_control_enabled && !authStatus.current_user
+  );
+
+  const handleLogout = async () => {
+    await logoutUser().catch(() => {});
+    await refreshAuth();
   };
 
   return (
     <>
       {showSplash && (
         <SplashScreen brandTheme={brandTheme} onDone={() => setShowSplash(false)} />
+      )}
+      {!showSplash && mustLogin && (
+        <LoginOverlay
+          companyName={settings.company_name}
+          brandTheme={brandTheme}
+          onLoggedIn={() => {
+            refreshAuth();
+          }}
+        />
       )}
       <div className="app-shell">
         <aside className="sidebar">
@@ -315,249 +339,180 @@ export function App() {
               style={{ objectFit: "contain", background: "rgba(255,255,255,0.06)" }}
             />
             <div style={{ minWidth: 0 }}>
-              <p className="brand-title" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <p
+                className="brand-title"
+                style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+              >
                 {brandTheme?.brand_name || "PriceMaster"}
               </p>
-              <p className="brand-subtitle" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {brandTheme?.brand_name ? "Powered by PriceMaster" : "Preços & Rentabilidade"}
+              <p
+                className="brand-subtitle"
+                style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+              >
+                {brandTheme?.brand_name ? "Powered by PriceMaster" : "Inteligência de Margem"}
               </p>
             </div>
           </div>
 
-        <nav className="sidebar-nav">
-          <div className="nav-section-label">Principal</div>
-          <button
-            className={`nav-item ${activeTab === "dashboard" ? "active" : ""}`}
-            onClick={() => setActiveTab("dashboard")}
-          >
-            <span className="nav-item-left">
-              <LayoutDashboard size={16} /> Dashboard
-            </span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "calculator" ? "active" : ""}`}
-            onClick={() => setActiveTab("calculator")}
-          >
-            <span className="nav-item-left">
-              <Calculator size={16} /> Calculadora de Preços
-            </span>
-          </button>
+          <nav className="sidebar-nav">
+            {navSections.map((section) => (
+              <div key={section.id}>
+                <div className="nav-section-label">{section.label}</div>
+                {section.routes.map((route) => {
+                  const badge = route.getBadge ? route.getBadge(moduleContext) : null;
+                  return (
+                    <button
+                      key={route.id}
+                      className={`nav-item ${activeRoute?.id === route.id ? "active" : ""}`}
+                      onClick={() => setActiveRouteId(route.id)}
+                    >
+                      <span className="nav-item-left">
+                        {route.icon} {route.label}
+                      </span>
+                      {badge !== null && <span className="nav-badge">{badge}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        </aside>
 
-          <div className="nav-section-label">Tributação & Reforma</div>
-          <button
-            className={`nav-item ${activeTab === "fiscal" ? "active" : ""}`}
-            onClick={() => setActiveTab("fiscal")}
-          >
-            <span className="nav-item-left">
-              <ShieldCheck size={16} /> Identificação Tributária
-            </span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "tax" ? "active" : ""}`}
-            onClick={() => setActiveTab("tax")}
-          >
-            <span className="nav-item-left">
-              <Landmark size={16} /> Gestão Tributária
-            </span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "reform" ? "active" : ""}`}
-            onClick={() => setActiveTab("reform")}
-          >
-            <span className="nav-item-left">
-              <GitCompare size={16} /> Reforma & Comparador
-            </span>
-          </button>
-
-          <div className="nav-section-label">Rentabilidade & Análise</div>
-          <button
-            className={`nav-item ${activeTab === "roi" ? "active" : ""}`}
-            onClick={() => setActiveTab("roi")}
-          >
-            <span className="nav-item-left">
-              <TrendingUp size={16} /> ROI e Payback
-            </span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "breakeven" ? "active" : ""}`}
-            onClick={() => setActiveTab("breakeven")}
-          >
-            <span className="nav-item-left">
-              <Sliders size={16} /> Equilíbrio & Simulador
-            </span>
-          </button>
-
-          <div className="nav-section-label">Dados & Sistema</div>
-          <button
-            className={`nav-item ${activeTab === "products" ? "active" : ""}`}
-            onClick={() => setActiveTab("products")}
-          >
-            <span className="nav-item-left">
-              <Package size={16} /> Produtos
-            </span>
-            <span className="nav-badge">{products.length}</span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "history" ? "active" : ""}`}
-            onClick={() => setActiveTab("history")}
-          >
-            <span className="nav-item-left">
-              <History size={16} /> Histórico
-            </span>
-            <span className="nav-badge">{history.length}</span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "reports" ? "active" : ""}`}
-            onClick={() => setActiveTab("reports")}
-          >
-            <span className="nav-item-left">
-              <FileSpreadsheet size={16} /> Relatórios
-            </span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "backup" ? "active" : ""}`}
-            onClick={() => setActiveTab("backup")}
-          >
-            <span className="nav-item-left">
-              <DatabaseBackup size={16} /> Backup e Restauração
-            </span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "settings" ? "active" : ""}`}
-            onClick={() => setActiveTab("settings")}
-          >
-            <span className="nav-item-left">
-              <Settings size={16} /> Configurações
-            </span>
-          </button>
-          <button
-            className={`nav-item ${activeTab === "help" ? "active" : ""}`}
-            onClick={() => setActiveTab("help")}
-          >
-            <span className="nav-item-left">
-              <HelpCircle size={16} /> Como Funciona
-            </span>
-          </button>
-        </nav>
-      </aside>
-
-      <div className="main-area">
-        <header className="topbar">
-          <div className="topbar-left">
-            <h2>{tabMeta[activeTab].title}</h2>
-            <p>
-              {settings.company_name} • {settings.tax_regime} • {tabMeta[activeTab].subtitle}
-            </p>
-          </div>
-          <div className="topbar-actions">
-            <div className="segmented">
+        <div className="main-area">
+          <header className="topbar">
+            <div className="topbar-left">
+              <h2>{activeRoute?.title}</h2>
+              <p>
+                {settings.company_name} • {settings.tax_regime} • {activeRoute?.subtitle}
+              </p>
+            </div>
+            <div className="topbar-actions">
+              {authStatus?.current_user && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "4px 10px",
+                    borderRadius: 8,
+                    border: "1px solid var(--border-color, rgba(148,163,184,0.3))",
+                    fontSize: 12,
+                  }}
+                >
+                  <User size={14} />
+                  <strong>{authStatus.current_user.name}</strong>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={handleLogout}
+                    title="Trocar de usuário / Sair"
+                    style={{ padding: "3px 8px", fontSize: 11 }}
+                  >
+                    <LogOut size={13} /> Sair
+                  </button>
+                </div>
+              )}
+              <div className="segmented">
+                <button
+                  className={uiMode === "simplified" ? "active" : ""}
+                  onClick={() => toggleUiMode("simplified")}
+                >
+                  Simplificado
+                </button>
+                <button
+                  className={uiMode === "advanced" ? "active" : ""}
+                  onClick={() => toggleUiMode("advanced")}
+                >
+                  Avançado
+                </button>
+              </div>
               <button
-                className={uiMode === "simplified" ? "active" : ""}
-                onClick={() => toggleUiMode("simplified")}
+                className="btn btn-secondary"
+                onClick={toggleTheme}
+                title="Alternar tema claro/escuro"
               >
-                Simplificado
-              </button>
-              <button
-                className={uiMode === "advanced" ? "active" : ""}
-                onClick={() => toggleUiMode("advanced")}
-              >
-                Avançado
+                {settings.theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+                {settings.theme === "dark" ? "Claro" : "Escuro"}
               </button>
             </div>
-            <button
-              className="btn btn-secondary"
-              onClick={toggleTheme}
-              title="Alternar tema claro/escuro"
-            >
-              {settings.theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-              {settings.theme === "dark" ? "Claro" : "Escuro"}
-            </button>
-          </div>
-        </header>
+          </header>
 
-        <main className="content-scroll">
-          {activeTab === "dashboard" && (
-            <DashboardView
-              products={products}
-              history={history}
-              onGoToCalculator={() => setActiveTab("calculator")}
-            />
-          )}
-          {activeTab === "calculator" && (
-            <CalculatorView
-              settings={settings}
-              uiMode={uiMode}
-              draft={draft}
-              setDraft={setDraft}
-              products={products}
-              onSavedHistory={() => listHistory().then(setHistory).catch(() => {})}
-            />
-          )}
-          {activeTab === "fiscal" && (
-            <FiscalIdentificationView
-              settings={settings}
-              taxProfile={taxProfile}
-              onApplyPlanToCalculator={handleApplyTaxesToCalculator}
-            />
-          )}
-          {activeTab === "tax" && (
-            <TaxManagementView
-              taxProfile={taxProfile}
-              setTaxProfile={setTaxProfile}
-              onApplyToCalculator={handleApplyTaxesToCalculator}
-            />
-          )}
-          {activeTab === "reform" && (
-            <ReformComparatorView
-              taxProfile={taxProfile}
-              defaultPurchaseValue={draft.purchaseValue}
-              defaultTargetMargin={draft.targetMarginPercent}
-              defaultSellingPrice={draft.informedSellingPrice}
-            />
-          )}
-          {activeTab === "roi" && <RoiPaybackView />}
-          {activeTab === "breakeven" && <BreakevenSimulatorView />}
-          {activeTab === "products" && (
-            <ProductsView
-              products={products}
-              onRefresh={() => listProducts().then(setProducts).catch(() => {})}
-              onSendToCalculator={handleSendToCalculator}
-            />
-          )}
-          {activeTab === "history" && (
-            <HistoryView
-              history={history}
-              onRefresh={() => listHistory().then(setHistory).catch(() => {})}
-              onReopenDraft={handleReopenDraft}
-            />
-          )}
-          {activeTab === "settings" && (
-            <SettingsView
-              settings={settings}
-              onUpdated={(next) => {
-                setSettings(next);
-                document.documentElement.setAttribute("data-theme", next.theme);
-              }}
-              brandTheme={brandTheme}
-              onBrandUpdated={(nextBrand) => {
-                setBrandTheme(nextBrand);
-                applyBrandToCss(nextBrand);
-              }}
-            />
-          )}
-          {activeTab === "reports" && (
-            <ReportsView
-              settings={settings}
-              brandTheme={brandTheme}
-              products={products}
-              history={history}
-            />
-          )}
-          {activeTab === "backup" && <BackupView onRestored={loadAll} />}
-          {activeTab === "help" && <HelpView />}
-        </main>
+          <main className="content-scroll">
+            {isSalesDemo && (
+              <div
+                style={{
+                  marginBottom: 14,
+                  padding: "8px 12px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(59,130,246,0.4)",
+                  background: "rgba(59,130,246,0.1)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: 8,
+                  fontSize: 12,
+                }}
+              >
+                <div>
+                  <strong>Modo Apresentação Comercial:</strong> simule planos ao vivo para seu cliente:
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {Object.entries(DEMO_PLANS).map(([key, plan]) => {
+                    const active = (demoPlanOverride ?? "enterprise") === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`btn ${active ? "btn-primary" : "btn-secondary"}`}
+                        onClick={() => setDemoPlanOverride(key)}
+                        style={{ padding: "4px 9px", fontSize: 11 }}
+                      >
+                        {plan.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {licenseStatus && licenseStatus.state !== "Valid" && activeRoute?.id !== "license" && (
+              <div
+                className="alert"
+                style={{
+                  marginBottom: 16,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  background: "rgba(217,119,6,0.12)",
+                  border: "1px solid rgba(217,119,6,0.35)",
+                  padding: "10px 14px",
+                  borderRadius: 8,
+                }}
+              >
+                <div style={{ fontSize: 13 }}>
+                  <strong>Licença não ativada:</strong> apenas os recursos base estão liberados. Ative sua licença para desbloquear os módulos contratados.
+                </div>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => setActiveRouteId("license")}
+                  style={{ whiteSpace: "nowrap" }}
+                >
+                  <KeyRound size={14} /> Ativar Licença
+                </button>
+              </div>
+            )}
+            <Suspense
+              fallback={
+                <div className="card" style={{ padding: 24, textAlign: "center" }}>
+                  Carregando módulo...
+                </div>
+              }
+            >
+              {activeRoute?.render(moduleContext)}
+            </Suspense>
+          </main>
+        </div>
       </div>
-    </div>
     </>
   );
 }

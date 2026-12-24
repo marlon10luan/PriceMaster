@@ -84,7 +84,7 @@ export const ReportsView: React.FC<Props> = ({
   const displayBrandName =
     brandTheme?.brand_name || settings.company_name || "PriceMaster";
   const displayLogo = brandTheme?.logo_data_url || defaultLogoImg;
-  const primaryHex = brandTheme?.primary_color || "#1E3A8A";
+  const primaryHex = brandTheme?.primary_color || "#0D1B2A";
 
   const handleDownloadPdf = async () => {
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });

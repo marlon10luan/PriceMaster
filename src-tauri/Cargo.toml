@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "PriceMaster — Gestão Inteligente de Preços e Rentabilidade"
 authors = ["PriceMaster"]
 edition = "2021"
+default-run = "pricemaster"
 
 [lib]
 name = "pricemaster_lib"
@@ -21,3 +22,8 @@ chrono = { version = "0.4", features = ["serde"] }
 price_master_core = { path = "crates/price_master_core" }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+ring = "0.17"
+base64 = "0.23"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
